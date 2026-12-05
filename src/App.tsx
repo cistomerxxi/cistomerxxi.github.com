@@ -5,6 +5,7 @@ import { AuthProvider } from "@/lib/auth";
 import AppLayout from "@/components/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
+import ImportPage from "@/pages/ImportPage";
 import LoginPage from "@/pages/LoginPage";
 import NewSalePage from "@/pages/NewSalePage";
 import ProductsPage from "@/pages/ProductsPage";
@@ -24,6 +25,7 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/penjualan" element={<SalesPage />} />
                 <Route path="/penjualan/baru" element={<NewSalePage />} />
+                <Route path="/impor" element={<ImportPage />} />
                 <Route path="/produk" element={<ProductsPage />} />
               </Route>
             </Route>
