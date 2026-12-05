@@ -4,7 +4,12 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+// Lokasi situs. Di GitHub Pages diisi lewat BASE_PATH (mis. /nama-repo/),
+// di tempat lain (Netlify, lokal) cukup "/".
+const base = process.env.BASE_PATH ?? "/";
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     tailwindcss(),
