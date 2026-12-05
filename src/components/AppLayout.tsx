@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const links = [
   { to: "/", label: "Beranda", end: true },
   { to: "/penjualan", label: "Penjualan", end: false },
+  { to: "/impor", label: "Impor Excel", end: false },
   { to: "/produk", label: "Produk", end: false },
 ];
 
@@ -16,10 +17,10 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen">
       <header className="border-b">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span className="font-bold">elte dua</span>
-            <nav className="flex gap-1">
+            <nav className="flex flex-wrap gap-1">
               {links.map((l) => (
                 <NavLink
                   key={l.to}
