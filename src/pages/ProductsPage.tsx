@@ -1,0 +1,252 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/auth";
+import { formatRupiah } from "@/lib/format";
+
+type Product = {
+  id: string;
+  nama: string;
+  sku: string | null;
+  harga: number;
+  aktif: boolean;
+};
+
+const schema = z.object({
+  nama: z.string().trim().min(1, "Nama wajib diisi"),
+  sku: z.string().trim(),
+  harga: z
+    .number({ invalid_type_error: "Harga harus berupa angka" })
+    .min(0, "Harga tidak boleh negatif"),
+  aktif: z.boolean(),
+});
+type FormValues = z.infer<typeof schema>;
+
+const emptyForm: FormValues = { nama: "", sku: "", harga: 0, aktif: true };
+
+export default function ProductsPage() {
+  const { isAdmin } = useAuth();
+  const qc = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: emptyForm,
+  });
+
+  const { data: products, isPending, error } = useQuery({
+    queryKey: ["products"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("products")
+        .select("id, nama, sku, harga, aktif")
+        .order("nama");
+      if (error) throw error;
+      return data as Product[];
+    },
+  });
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditing(null);
+    reset(emptyForm);
+  };
+
+  const save = useMutation<void, Error, FormValues>({
+    mutationFn: async (v) => {
+      const payload = {
+        nama: v.nama,
+        sku: v.sku || null,
+        harga: v.harga,
+        aktif: v.aktif,
+      };
+      const { error } = editing
+        ? await supabase.from("products").update(payload).eq("id", editing.id)
+        : await supabase.from("products").insert(payload);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(editing ? "Produk diperbarui" : "Produk ditambahkan");
+      qc.invalidateQueries({ queryKey: ["products"] });
+      closeForm();
+    },
+    onError: (e) =>
+      toast.error(
+        e.message.includes("sku") ? "SKU sudah dipakai produk lain" : e.message,
+      ),
+  });
+
+  const remove = useMutation<void, Error, string>({
+    mutationFn: async (id) => {
+      const { error } = await supabase.from("products").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Produk dihapus");
+      qc.invalidateQueries({ queryKey: ["products"] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const openNew = () => {
+    setEditing(null);
+    reset(emptyForm);
+    setShowForm(true);
+  };
+
+  const openEdit = (p: Product) => {
+    setEditing(p);
+    reset({ nama: p.nama, sku: p.sku ?? "", harga: p.harga, aktif: p.aktif });
+    setShowForm(true);
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Produk</h1>
+        {isAdmin && !showForm && (
+          <Button onClick={openNew}>
+            <Plus /> Tambah produk
+          </Button>
+        )}
+      </div>
+
+      {!isAdmin && (
+        <p className="text-sm text-muted-foreground">
+          Hanya admin yang dapat menambah, mengubah, atau menghapus produk.
+        </p>
+      )}
+
+      {isAdmin && showForm && (
+        <form
+          onSubmit={handleSubmit((v) => save.mutate(v))}
+          className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+        >
+          <h2 className="font-semibold sm:col-span-2">
+            {editing ? "Ubah produk" : "Produk baru"}
+          </h2>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="nama" className="text-sm font-medium">
+              Nama
+            </label>
+            <Input id="nama" {...register("nama")} />
+            {errors.nama && (
+              <p className="text-sm text-destructive">{errors.nama.message}</p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="sku" className="text-sm font-medium">
+              SKU (opsional)
+            </label>
+            <Input id="sku" {...register("sku")} />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="harga" className="text-sm font-medium">
+              Harga
+            </label>
+            <Input
+              id="harga"
+              type="number"
+              min={0}
+              step="any"
+              {...register("harga", { valueAsNumber: true })}
+            />
+            {errors.harga && (
+              <p className="text-sm text-destructive">{errors.harga.message}</p>
+            )}
+          </div>
+
+          <label className="flex items-center gap-2 text-sm sm:self-end">
+            <input type="checkbox" {...register("aktif")} /> Produk aktif
+          </label>
+
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending ? "Menyimpan..." : "Simpan"}
+            </Button>
+            <Button type="button" variant="outline" onClick={closeForm}>
+              Batal
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {isPending && <p className="text-sm text-muted-foreground">Memuat...</p>}
+      {error && <p className="text-sm text-destructive">{error.message}</p>}
+
+      {products && products.length === 0 && (
+        <p className="text-sm text-muted-foreground">Belum ada produk.</p>
+      )}
+
+      {products && products.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted text-left">
+              <tr>
+                <th className="px-3 py-2">Nama</th>
+                <th className="px-3 py-2">SKU</th>
+                <th className="px-3 py-2 text-right">Harga</th>
+                <th className="px-3 py-2">Status</th>
+                {isAdmin && <th className="px-3 py-2" />}
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p) => (
+                <tr key={p.id} className="border-t">
+                  <td className="px-3 py-2">{p.nama}</td>
+                  <td className="px-3 py-2">{p.sku ?? "-"}</td>
+                  <td className="px-3 py-2 text-right">
+                    {formatRupiah(p.harga)}
+                  </td>
+                  <td className="px-3 py-2">{p.aktif ? "Aktif" : "Nonaktif"}</td>
+                  {isAdmin && (
+                    <td className="px-3 py-2">
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Ubah ${p.nama}`}
+                          onClick={() => openEdit(p)}
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Hapus ${p.nama}`}
+                          onClick={() => {
+                            if (window.confirm(`Hapus produk "${p.nama}"?`)) {
+                              remove.mutate(p.id);
+                            }
+                          }}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
