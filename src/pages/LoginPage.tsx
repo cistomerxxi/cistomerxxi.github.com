@@ -9,11 +9,27 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 
+// Supabase mewajibkan email. Untuk login dengan username, username diubah menjadi
+// email internal "username@elte2.local" (tidak ada email yang dikirim ke alamat ini).
+const EMAIL_DOMAIN = "elte2.local";
+
 const schema = z.object({
-  email: z.string().trim().email("Email tidak valid"),
+  username: z
+    .string()
+    .trim()
+    .min(1, "Username wajib diisi")
+    .refine(
+      (v) => v.includes("@") || /^[a-zA-Z0-9._-]+$/.test(v),
+      "Username hanya boleh huruf, angka, titik, garis bawah, dan strip",
+    ),
   password: z.string().min(6, "Kata sandi minimal 6 karakter"),
 });
 type FormValues = z.infer<typeof schema>;
+
+function toEmail(username: string) {
+  const u = username.trim();
+  return u.includes("@") ? u : `${u.toLowerCase()}@${EMAIL_DOMAIN}`;
+}
 
 export default function LoginPage() {
   const { session, loading } = useAuth();
@@ -29,10 +45,13 @@ export default function LoginPage() {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
-    const { error } = await supabase.auth.signInWithPassword(values);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: toEmail(values.username),
+      password: values.password,
+    });
     setSubmitting(false);
     if (error) {
-      toast.error("Gagal masuk: email atau kata sandi salah");
+      toast.error("Gagal masuk: username atau kata sandi salah");
       return;
     }
     navigate("/", { replace: true });
@@ -49,17 +68,21 @@ export default function LoginPage() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="text-sm font-medium">
-            Email
+          <label htmlFor="username" className="text-sm font-medium">
+            Username
           </label>
           <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            {...register("email")}
+            id="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            {...register("username")}
           />
-          {errors.email && (
-            <p className="text-sm text-destructive">{errors.email.message}</p>
+          {errors.username && (
+            <p className="text-sm text-destructive">
+              {errors.username.message}
+            </p>
           )}
         </div>
 
