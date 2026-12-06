@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus, Receipt, TrendingDown, TrendingUp } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -12,6 +12,8 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { formatRupiah, formatTanggal, toDateString } from "@/lib/format";
 import {
@@ -22,6 +24,7 @@ import {
   sumTotal,
   topProducts,
   type DayPoint,
+  type SaleRow,
 } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 
@@ -32,11 +35,12 @@ export default function HomePage() {
   const [hari, setHari] = useState<7 | 30>(7);
 
   const today = toDateString();
+  const kemarin = addDays(today, -1);
   const awalBulan = today.slice(0, 8) + "01";
   const awal7 = addDays(today, -6);
   const awalGrafik = addDays(today, -(hari - 1));
   // Satu pengambilan data cukup untuk kartu ringkasan dan grafik
-  const awalData = [awalBulan, addDays(today, -29)].sort()[0];
+  const awalData = [awalBulan, addDays(today, -29), kemarin].sort()[0];
 
   const salesQ = useQuery({
     queryKey: ["sales", "dashboard", awalData, today],
@@ -48,6 +52,22 @@ export default function HomePage() {
     queryFn: () => fetchItems(awalGrafik, today),
   });
 
+  const terakhirQ = useQuery({
+    queryKey: ["sales", "terakhir"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sales")
+        .select(
+          "id, nomor_transaksi, tanggal, total, metode_bayar, customers(nama)",
+        )
+        .order("tanggal", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(5);
+      if (error) throw error;
+      return (data ?? []) as unknown as SaleRow[];
+    },
+  });
+
   const sales = salesQ.data ?? [];
   const kartu = [
     { label: "Hari ini", rows: sales.filter((s) => s.tanggal === today) },
@@ -55,11 +75,19 @@ export default function HomePage() {
     { label: "Bulan ini", rows: sales.filter((s) => s.tanggal >= awalBulan) },
   ];
 
+  const totalHariIni = sumTotal(kartu[0].rows);
+  const totalKemarin = sumTotal(sales.filter((s) => s.tanggal === kemarin));
+  const selisihPersen =
+    totalKemarin > 0
+      ? Math.round(((totalHariIni - totalKemarin) / totalKemarin) * 100)
+      : null;
+
   const chart = dailyTotals(
     sales.filter((s) => s.tanggal >= awalGrafik),
     awalGrafik,
     today,
   );
+  const adaPenjualanGrafik = chart.some((d) => d.total > 0);
   const produk = topProducts(itemsQ.data ?? []).slice(0, 5);
   const maxOmzet = produk[0]?.omzet ?? 0;
 
@@ -74,32 +102,68 @@ export default function HomePage() {
             Ringkasan penjualan toko.
           </p>
         </div>
-        <Button asChild>
+        {/* Di HP sudah ada tombol + di bilah bawah */}
+        <Button asChild className="hidden md:inline-flex">
           <Link to="/penjualan/baru">
             <Plus /> Penjualan baru
           </Link>
         </Button>
       </div>
 
-      {salesQ.isPending && (
-        <p className="text-sm text-muted-foreground">Memuat...</p>
-      )}
+      {salesQ.isPending && <ListSkeleton />}
       {salesQ.error && (
-        <p className="text-sm text-destructive">{salesQ.error.message}</p>
+        <ErrorState
+          message={salesQ.error.message}
+          onRetry={() => salesQ.refetch()}
+        />
       )}
 
       {salesQ.data && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {kartu.map((k) => (
-              <div key={k.label} className="rounded-lg border p-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            {kartu.map((k, i) => (
+              <div
+                key={k.label}
+                className={cn(
+                  "rounded-lg border p-3 sm:p-4",
+                  i === 0 && "col-span-2 sm:col-span-1",
+                )}
+              >
                 <p className="text-sm text-muted-foreground">{k.label}</p>
-                <p className="text-2xl font-bold">
+                <p
+                  className={cn(
+                    "font-bold tabular-nums",
+                    i === 0 ? "text-3xl sm:text-2xl" : "text-lg sm:text-2xl",
+                  )}
+                >
                   {formatRupiah(sumTotal(k.rows))}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {k.rows.length} transaksi
                 </p>
+                {i === 0 && (
+                  <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                    <span>Kemarin {formatRupiah(totalKemarin)}</span>
+                    {selisihPersen !== null && (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 font-medium",
+                          selisihPersen >= 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-destructive",
+                        )}
+                      >
+                        {selisihPersen >= 0 ? (
+                          <TrendingUp className="size-4" />
+                        ) : (
+                          <TrendingDown className="size-4" />
+                        )}
+                        {selisihPersen > 0 ? "+" : ""}
+                        {selisihPersen}%
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -113,6 +177,7 @@ export default function HomePage() {
                     key={n}
                     size="sm"
                     variant={hari === n ? "default" : "outline"}
+                    aria-pressed={hari === n}
                     onClick={() => setHari(n)}
                   >
                     {n} hari
@@ -120,40 +185,110 @@ export default function HomePage() {
                 ))}
               </div>
             </div>
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chart}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tickLine={false}
-                    interval="preserveStartEnd"
-                    fontSize={12}
-                  />
-                  <YAxis
-                    tickFormatter={(v) => compact.format(Number(v))}
-                    width={48}
-                    tickLine={false}
-                    axisLine={false}
-                    fontSize={12}
-                  />
-                  <Tooltip
-                    formatter={(v) => formatRupiah(Number(v))}
-                    labelFormatter={(_, p) => {
-                      const t = (p?.[0]?.payload as DayPoint | undefined)
-                        ?.tanggal;
-                      return t ? formatTanggal(t) : "";
-                    }}
-                  />
-                  <Bar
-                    dataKey="total"
-                    name="Penjualan"
-                    fill="#0f172a"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+            {adaPenjualanGrafik ? (
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chart}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      interval="preserveStartEnd"
+                      fontSize={12}
+                    />
+                    <YAxis
+                      tickFormatter={(v) => compact.format(Number(v))}
+                      width={48}
+                      tickLine={false}
+                      axisLine={false}
+                      fontSize={12}
+                    />
+                    <Tooltip
+                      cursor={{ fill: "var(--muted)" }}
+                      contentStyle={{
+                        background: "var(--background)",
+                        color: "var(--foreground)",
+                        border: "1px solid var(--border)",
+                        borderRadius: 8,
+                      }}
+                      formatter={(v) => formatRupiah(Number(v))}
+                      labelFormatter={(_, p) => {
+                        const t = (p?.[0]?.payload as DayPoint | undefined)
+                          ?.tanggal;
+                        return t ? formatTanggal(t) : "";
+                      }}
+                    />
+                    <Bar
+                      dataKey="total"
+                      name="Penjualan"
+                      fill="var(--primary)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Belum ada penjualan dalam {hari} hari terakhir.
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-lg border p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="font-semibold">Transaksi terakhir</h2>
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/penjualan">
+                  Lihat semua <ChevronRight />
+                </Link>
+              </Button>
             </div>
+            {terakhirQ.isPending && (
+              <p className="text-sm text-muted-foreground">Memuat...</p>
+            )}
+            {terakhirQ.error && (
+              <p className="text-sm text-destructive">
+                Transaksi terakhir gagal dimuat.
+              </p>
+            )}
+            {terakhirQ.data && terakhirQ.data.length === 0 && (
+              <EmptyState
+                icon={Receipt}
+                title="Belum ada penjualan"
+                description="Catat penjualan pertamamu dengan tombol +."
+                action={
+                  <Button asChild>
+                    <Link to="/penjualan/baru">
+                      <Plus /> Catat penjualan
+                    </Link>
+                  </Button>
+                }
+              />
+            )}
+            <ul className="flex flex-col divide-y">
+              {terakhirQ.data?.map((s) => (
+                <li key={s.id}>
+                  <Link
+                    to={`/penjualan/${s.id}`}
+                    className="flex items-center justify-between gap-3 py-2.5 hover:bg-accent/50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">
+                        {s.nomor_transaksi}
+                      </span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {formatTanggal(s.tanggal)}
+                        {s.customers?.nama ? ` · ${s.customers.nama}` : ""}
+                        {s.metode_bayar ? ` · ${s.metode_bayar}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold">
+                      {formatRupiah(s.total)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section className="rounded-lg border p-4">
@@ -162,6 +297,11 @@ export default function HomePage() {
             </h2>
             {itemsQ.isPending && (
               <p className="text-sm text-muted-foreground">Memuat...</p>
+            )}
+            {itemsQ.error && (
+              <p className="text-sm text-destructive">
+                Produk terlaris gagal dimuat.
+              </p>
             )}
             {itemsQ.data && produk.length === 0 && (
               <p className="text-sm text-muted-foreground">
