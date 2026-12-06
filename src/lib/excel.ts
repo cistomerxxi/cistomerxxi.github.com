@@ -82,13 +82,15 @@ const rowSchema = z.object({
   qty: z
     .number({
       required_error: "Qty wajib diisi",
-      invalid_type_error: "Qty harus berupa angka",
+      invalid_type_error:
+        "Qty harus berupa angka tanpa pemisah ribuan (1500; desimal: 2,5)",
     })
     .positive("Qty harus lebih dari 0"),
   harga: z
     .number({
       required_error: "Harga wajib diisi",
-      invalid_type_error: "Harga harus berupa angka",
+      invalid_type_error:
+        "Harga harus berupa angka (15000 atau 15.000; desimal: 2,5)",
     })
     .min(0, "Harga tidak boleh negatif"),
   pelanggan: z.string().trim(),
@@ -163,13 +165,26 @@ function toText(v: Primitive): string {
   return String(v).trim();
 }
 
-function toNumber(v: Primitive): number | undefined {
+/**
+ * Angka dari sel. Sel angka dipakai apa adanya. Sel teks dibaca dengan format
+ * Indonesia: titik = pemisah ribuan, koma = desimal (maksimal 2 angka).
+ * Titik ribuan hanya diterima bila allowThousands (untuk harga), karena pada
+ * qty "1.500" bisa berarti 1,5 atau 1500. Teks lain menghasilkan NaN (ditolak).
+ */
+export function toNumber(
+  v: Primitive,
+  allowThousands = false,
+): number | undefined {
   if (v === null) return undefined;
   if (typeof v === "number") return v;
   if (v instanceof Date) return NaN;
   const s = v.trim();
   if (s === "") return undefined;
-  return Number(s);
+  if (/^\d+(,\d{1,2})?$/.test(s)) return Number(s.replace(",", "."));
+  if (allowThousands && /^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
+    return Number(s.replaceAll(".", ""));
+  }
+  return NaN;
 }
 
 export async function parseSalesWorkbook(file: File): Promise<ParseResult> {
@@ -219,7 +234,7 @@ export async function parseSalesWorkbook(file: File): Promise<ParseResult> {
       produk: toText(raw.produk),
       sku: toText(raw.sku),
       qty: toNumber(raw.qty),
-      harga: toNumber(raw.harga),
+      harga: toNumber(raw.harga, true),
       pelanggan: toText(raw.pelanggan),
       metode_bayar: toText(raw.metode_bayar),
     };
@@ -346,7 +361,7 @@ export async function downloadTemplate() {
     "3. Kolom wajib: Tanggal, No Transaksi, Produk, Qty, Harga. Kolom SKU, Pelanggan, dan Metode Bayar boleh kosong.",
     "4. Format tanggal: YYYY-MM-DD (2026-12-05) atau DD/MM/YYYY (05/12/2026), atau sel tanggal biasa di Excel.",
     "5. Semua baris dalam satu transaksi harus bertanggal sama.",
-    "6. Qty harus lebih dari 0. Harga berupa angka tanpa simbol (15000, bukan Rp15.000).",
+    "6. Qty lebih dari 0, tanpa pemisah ribuan. Harga tanpa simbol Rp (15000 atau 15.000). Desimal memakai koma (2,5).",
     "7. Produk dicocokkan dengan master produk lewat SKU atau nama. Bila tidak cocok, nama tetap disimpan apa adanya.",
     "8. No Transaksi yang sudah pernah tersimpan akan dilewati.",
     "9. Maksimal 5000 baris per file.",
