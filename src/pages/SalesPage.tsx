@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Receipt, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDialogs } from "@/components/dialogs";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
+import { friendlyError } from "@/lib/errors";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 
 type SaleRow = {
@@ -20,11 +23,12 @@ type SaleRow = {
 
 export default function SalesPage() {
   const { isAdmin } = useAuth();
+  const { confirm } = useDialogs();
   const qc = useQueryClient();
   const [dari, setDari] = useState("");
   const [sampai, setSampai] = useState("");
 
-  const { data: sales, isPending, error } = useQuery({
+  const { data: sales, isPending, error, refetch } = useQuery({
     queryKey: ["sales", dari, sampai],
     queryFn: async () => {
       let q = supabase
@@ -50,16 +54,27 @@ export default function SalesPage() {
       toast.success("Penjualan dihapus");
       qc.invalidateQueries({ queryKey: ["sales"] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
+  const onDelete = async (s: SaleRow) => {
+    const ok = await confirm({
+      title: "Hapus transaksi?",
+      message: `Transaksi ${s.nomor_transaksi} (${formatRupiah(s.total)}) akan dihapus dan tidak bisa dikembalikan.`,
+      confirmLabel: "Hapus",
+      destructive: true,
+    });
+    if (ok) remove.mutate(s.id);
+  };
+
   const total = (sales ?? []).reduce((sum, s) => sum + Number(s.total), 0);
+  const adaFilter = Boolean(dari || sampai);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Penjualan</h1>
-        <Button asChild>
+        <Button asChild className="hidden md:inline-flex">
           <Link to="/penjualan/baru">
             <Plus /> Penjualan baru
           </Link>
@@ -89,7 +104,7 @@ export default function SalesPage() {
             onChange={(e) => setSampai(e.target.value)}
           />
         </div>
-        {(dari || sampai) && (
+        {adaFilter && (
           <Button
             variant="outline"
             onClick={() => {
@@ -102,13 +117,28 @@ export default function SalesPage() {
         )}
       </div>
 
-      {isPending && <p className="text-sm text-muted-foreground">Memuat...</p>}
-      {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {isPending && <ListSkeleton />}
+      {error && <ErrorState message={error.message} onRetry={() => refetch()} />}
 
       {sales && sales.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          Belum ada penjualan pada rentang ini.
-        </p>
+        <EmptyState
+          icon={Receipt}
+          title={adaFilter ? "Tidak ada penjualan pada rentang ini" : "Belum ada penjualan"}
+          description={
+            adaFilter
+              ? "Coba ubah atau reset tanggalnya."
+              : "Catat penjualan pertamamu dengan tombol + di bawah."
+          }
+          action={
+            !adaFilter ? (
+              <Button asChild>
+                <Link to="/penjualan/baru">
+                  <Plus /> Catat penjualan
+                </Link>
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       {sales && sales.length > 0 && (
@@ -148,15 +178,7 @@ export default function SalesPage() {
                           variant="ghost"
                           size="icon"
                           aria-label={`Hapus ${s.nomor_transaksi}`}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Hapus transaksi ${s.nomor_transaksi}?`,
-                              )
-                            ) {
-                              remove.mutate(s.id);
-                            }
-                          }}
+                          onClick={() => onDelete(s)}
                         >
                           <Trash2 />
                         </Button>
