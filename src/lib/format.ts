@@ -33,10 +33,3 @@ export function formatTanggal(value: string) {
     year: "numeric",
   });
 }
-
-/** Contoh: TRX-20261205-142530 */
-export function generateNomorTransaksi(d: Date = new Date()) {
-  const tanggal = toDateString(d).replaceAll("-", "");
-  const jam = d.toTimeString().slice(0, 8).replaceAll(":", "");
-  return `TRX-${tanggal}-${jam}`;
-}

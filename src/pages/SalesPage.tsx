@@ -14,7 +14,6 @@ import { formatRupiah, formatTanggal } from "@/lib/format";
 
 type SaleRow = {
   id: string;
-  nomor_transaksi: string;
   tanggal: string;
   total: number;
   metode_bayar: string | null;
@@ -33,7 +32,7 @@ export default function SalesPage() {
     queryFn: async () => {
       let q = supabase
         .from("sales")
-        .select("id, nomor_transaksi, tanggal, total, metode_bayar, customers(nama)")
+        .select("id, tanggal, total, metode_bayar, customers(nama)")
         .order("tanggal", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(200);
@@ -60,7 +59,7 @@ export default function SalesPage() {
   const onDelete = async (s: SaleRow) => {
     const ok = await confirm({
       title: "Hapus transaksi?",
-      message: `Transaksi ${s.nomor_transaksi} (${formatRupiah(s.total)}) akan dihapus dan tidak bisa dikembalikan.`,
+      message: `Penjualan ${formatTanggal(s.tanggal)} (${formatRupiah(s.total)}) akan dihapus dan tidak bisa dikembalikan.`,
       confirmLabel: "Hapus",
       destructive: true,
     });
@@ -155,7 +154,6 @@ export default function SalesPage() {
               <thead className="bg-muted text-left">
                 <tr>
                   <th className="px-3 py-2">Tanggal</th>
-                  <th className="px-3 py-2">No. transaksi</th>
                   <th className="px-3 py-2">Pelanggan</th>
                   <th className="px-3 py-2">Bayar</th>
                   <th className="px-3 py-2 text-right">Total</th>
@@ -166,7 +164,6 @@ export default function SalesPage() {
                 {sales.map((s) => (
                   <tr key={s.id} className="border-t">
                     <td className="px-3 py-2">{formatTanggal(s.tanggal)}</td>
-                    <td className="px-3 py-2">{s.nomor_transaksi}</td>
                     <td className="px-3 py-2">{s.customers?.nama ?? "-"}</td>
                     <td className="px-3 py-2">{s.metode_bayar ?? "-"}</td>
                     <td className="px-3 py-2 text-right">
@@ -177,7 +174,7 @@ export default function SalesPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Hapus ${s.nomor_transaksi}`}
+                          aria-label={`Hapus penjualan ${formatTanggal(s.tanggal)}`}
                           onClick={() => onDelete(s)}
                         >
                           <Trash2 />

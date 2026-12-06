@@ -220,7 +220,6 @@ export default function ReportsPage() {
                     <thead className="bg-muted text-left">
                       <tr>
                         <th className="px-3 py-2">Tanggal</th>
-                        <th className="px-3 py-2">No. transaksi</th>
                         <th className="px-3 py-2">Pelanggan</th>
                         <th className="px-3 py-2">Bayar</th>
                         <th className="px-3 py-2 text-right">Total</th>
@@ -232,7 +231,6 @@ export default function ReportsPage() {
                           <td className="px-3 py-2">
                             {formatTanggal(s.tanggal)}
                           </td>
-                          <td className="px-3 py-2">{s.nomor_transaksi}</td>
                           <td className="px-3 py-2">
                             {s.customers?.nama ?? "-"}
                           </td>

@@ -44,7 +44,6 @@ export async function exportExcel(r: ReportData) {
   const wt = wb.addWorksheet("Transaksi");
   wt.columns = [
     { header: "Tanggal", key: "tanggal", width: 14 },
-    { header: "No Transaksi", key: "nomor", width: 24 },
     { header: "Pelanggan", key: "pelanggan", width: 24 },
     { header: "Metode Bayar", key: "metode", width: 16 },
     { header: "Total", key: "total", width: 18 },
@@ -55,7 +54,6 @@ export async function exportExcel(r: ReportData) {
   for (const s of r.sales) {
     wt.addRow({
       tanggal: new Date(s.tanggal + "T00:00:00Z"),
-      nomor: s.nomor_transaksi,
       pelanggan: s.customers?.nama ?? "",
       metode: s.metode_bayar ?? "",
       total: Number(s.total),
@@ -66,7 +64,6 @@ export async function exportExcel(r: ReportData) {
   const wi = wb.addWorksheet("Item");
   wi.columns = [
     { header: "Tanggal", key: "tanggal", width: 14 },
-    { header: "No Transaksi", key: "nomor", width: 24 },
     { header: "Produk", key: "produk", width: 30 },
     { header: "Qty", key: "qty", width: 10 },
     { header: "Harga Satuan", key: "harga", width: 18 },
@@ -77,14 +74,11 @@ export async function exportExcel(r: ReportData) {
   wi.getColumn("harga").numFmt = RUPIAH_FMT;
   wi.getColumn("subtotal").numFmt = RUPIAH_FMT;
   const items = [...r.items].sort((a, b) =>
-    a.sales.tanggal === b.sales.tanggal
-      ? a.sales.nomor_transaksi.localeCompare(b.sales.nomor_transaksi)
-      : a.sales.tanggal.localeCompare(b.sales.tanggal),
+    a.sales.tanggal.localeCompare(b.sales.tanggal),
   );
   for (const i of items) {
     wi.addRow({
       tanggal: new Date(i.sales.tanggal + "T00:00:00Z"),
-      nomor: i.sales.nomor_transaksi,
       produk: i.nama_produk,
       qty: Number(i.qty),
       harga: Number(i.harga_satuan),
@@ -109,7 +103,7 @@ export async function exportPdf(r: ReportData) {
   const bottom = 282;
   let y = 16;
 
-  const money = (n: number) => formatRupiah(n).replace(/\u00a0/g, " ");
+  const money = (n: number) => formatRupiah(n).replace(/ /g, " ");
   const clip = (s: string, n: number) =>
     s.length > n ? s.slice(0, n - 3) + "..." : s;
   const ensure = (h: number) => {
@@ -201,9 +195,8 @@ export async function exportPdf(r: ReportData) {
     line(
       [
         { t: "Tanggal", x: left },
-        { t: "No. transaksi", x: left + 28 },
-        { t: "Pelanggan", x: left + 82 },
-        { t: "Bayar", x: left + 124 },
+        { t: "Pelanggan", x: left + 30 },
+        { t: "Bayar", x: left + 120 },
         { t: "Total", x: right, right: true },
       ],
       true,
@@ -217,9 +210,8 @@ export async function exportPdf(r: ReportData) {
     }
     line([
       { t: s.tanggal, x: left },
-      { t: clip(s.nomor_transaksi, 28), x: left + 28 },
-      { t: clip(s.customers?.nama ?? "-", 22), x: left + 82 },
-      { t: clip(s.metode_bayar ?? "-", 12), x: left + 124 },
+      { t: clip(s.customers?.nama ?? "-", 45), x: left + 30 },
+      { t: clip(s.metode_bayar ?? "-", 12), x: left + 120 },
       { t: money(Number(s.total)), x: right, right: true },
     ]);
   }
