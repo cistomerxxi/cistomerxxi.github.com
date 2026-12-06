@@ -12,6 +12,7 @@ import LoginPage from "@/pages/LoginPage";
 const HomePage = lazy(() => import("@/pages/HomePage"));
 const SalesPage = lazy(() => import("@/pages/SalesPage"));
 const NewSalePage = lazy(() => import("@/pages/NewSalePage"));
+const SaleDetailPage = lazy(() => import("@/pages/SaleDetailPage"));
 const ImportPage = lazy(() => import("@/pages/ImportPage"));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const ProductsPage = lazy(() => import("@/pages/ProductsPage"));
@@ -33,6 +34,7 @@ export default function App() {
                   <Route path="/" element={<HomePage />} />
                   <Route path="/penjualan" element={<SalesPage />} />
                   <Route path="/penjualan/baru" element={<NewSalePage />} />
+                  <Route path="/penjualan/:id" element={<SaleDetailPage />} />
                   <Route path="/impor" element={<ImportPage />} />
                   <Route path="/laporan" element={<ReportsPage />} />
                   <Route path="/produk" element={<ProductsPage />} />
