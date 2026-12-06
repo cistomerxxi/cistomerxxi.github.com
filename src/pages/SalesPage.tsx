@@ -166,7 +166,14 @@ export default function SalesPage() {
                 {sales.map((s) => (
                   <tr key={s.id} className="border-t">
                     <td className="px-3 py-2">{formatTanggal(s.tanggal)}</td>
-                    <td className="px-3 py-2">{s.nomor_transaksi}</td>
+                    <td className="px-3 py-2">
+                      <Link
+                        to={`/penjualan/${s.id}`}
+                        className="font-medium underline underline-offset-4"
+                      >
+                        {s.nomor_transaksi}
+                      </Link>
+                    </td>
                     <td className="px-3 py-2">{s.customers?.nama ?? "-"}</td>
                     <td className="px-3 py-2">{s.metode_bayar ?? "-"}</td>
                     <td className="px-3 py-2 text-right">
