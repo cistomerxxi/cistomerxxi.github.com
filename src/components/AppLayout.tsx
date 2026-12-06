@@ -5,15 +5,17 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { to: "/", label: "Beranda", end: true },
-  { to: "/penjualan", label: "Penjualan", end: false },
-  { to: "/impor", label: "Impor Excel", end: false },
-  { to: "/laporan", label: "Laporan", end: false },
-  { to: "/produk", label: "Produk", end: false },
+  { to: "/", label: "Beranda", end: true, adminOnly: false },
+  { to: "/penjualan", label: "Penjualan", end: false, adminOnly: false },
+  { to: "/impor", label: "Impor Excel", end: false, adminOnly: false },
+  { to: "/laporan", label: "Laporan", end: false, adminOnly: false },
+  { to: "/produk", label: "Produk", end: false, adminOnly: false },
+  { to: "/pelanggan", label: "Pelanggan", end: false, adminOnly: false },
+  { to: "/pengguna", label: "Pengguna", end: false, adminOnly: true },
 ];
 
 export default function AppLayout() {
-  const { profile, signOut } = useAuth();
+  const { profile, isAdmin, signOut } = useAuth();
 
   return (
     <div className="min-h-screen">
@@ -22,21 +24,23 @@ export default function AppLayout() {
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span className="font-bold">elte dua</span>
             <nav className="flex flex-wrap gap-1">
-              {links.map((l) => (
-                <NavLink
-                  key={l.to}
-                  to={l.to}
-                  end={l.end}
-                  className={({ isActive }) =>
-                    cn(
-                      "rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-accent",
-                      isActive && "bg-accent font-medium",
-                    )
-                  }
-                >
-                  {l.label}
-                </NavLink>
-              ))}
+              {links
+                .filter((l) => !l.adminOnly || isAdmin)
+                .map((l) => (
+                  <NavLink
+                    key={l.to}
+                    to={l.to}
+                    end={l.end}
+                    className={({ isActive }) =>
+                      cn(
+                        "rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-accent",
+                        isActive && "bg-accent font-medium",
+                      )
+                    }
+                  >
+                    {l.label}
+                  </NavLink>
+                ))}
             </nav>
           </div>
           <div className="flex items-center gap-3">
