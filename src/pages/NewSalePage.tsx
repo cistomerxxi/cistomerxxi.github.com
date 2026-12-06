@@ -8,6 +8,7 @@ import { Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -226,7 +227,18 @@ export default function NewSalePage() {
                 <label htmlFor="tanggal" className="text-sm font-medium">
                   Tanggal
                 </label>
-                <Input id="tanggal" type="date" {...register("tanggal")} />
+                <Controller
+                  control={control}
+                  name="tanggal"
+                  render={({ field }) => (
+                    <DateInput
+                      id="tanggal"
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
+                />
                 {errors.tanggal && (
                   <p className="text-sm text-destructive">
                     {errors.tanggal.message}
@@ -448,6 +460,7 @@ export default function NewSalePage() {
             </label>
             <Input
               id="pelanggan"
+              placeholder="Nama pelanggan"
               list="daftar-pelanggan"
               autoComplete="off"
               {...register("pelanggan")}
@@ -462,7 +475,11 @@ export default function NewSalePage() {
             <label htmlFor="catatan" className="text-sm font-medium">
               Catatan (opsional)
             </label>
-            <Input id="catatan" {...register("catatan")} />
+            <Input
+              id="catatan"
+              placeholder="Contoh: bayar nanti, kirim besok"
+              {...register("catatan")}
+            />
           </div>
         </section>
 
