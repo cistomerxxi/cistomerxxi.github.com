@@ -26,10 +26,21 @@ export function toDateString(d: Date = new Date()) {
   return d.toLocaleDateString("sv-SE");
 }
 
+/** YYYY-MM-DD menjadi dd/mm/yyyy. Contoh: "2026-12-06" menjadi "06/12/2026" */
 export function formatTanggal(value: string) {
-  return new Date(value + "T00:00:00").toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
+}
+
+/** dd/mm/yyyy menjadi YYYY-MM-DD. Kosong bila belum lengkap atau bukan tanggal yang ada (31/02/2026) */
+export function parseTanggalTampil(text: string) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  if (!m) return "";
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  const ada =
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === mo - 1 &&
+    dt.getUTCDate() === d;
+  return ada ? `${m[3]}-${m[2]}-${m[1]}` : "";
 }

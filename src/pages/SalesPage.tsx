@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Receipt, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { useDialogs } from "@/components/dialogs";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
 import { supabase } from "@/lib/supabase";
@@ -85,23 +85,13 @@ export default function SalesPage() {
           <label htmlFor="dari" className="text-sm font-medium">
             Dari tanggal
           </label>
-          <Input
-            id="dari"
-            type="date"
-            value={dari}
-            onChange={(e) => setDari(e.target.value)}
-          />
+          <DateInput id="dari" value={dari} onValueChange={setDari} />
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="sampai" className="text-sm font-medium">
             Sampai tanggal
           </label>
-          <Input
-            id="sampai"
-            type="date"
-            value={sampai}
-            onChange={(e) => setSampai(e.target.value)}
-          />
+          <DateInput id="sampai" value={sampai} onValueChange={setSampai} />
         </div>
         {adaFilter && (
           <Button

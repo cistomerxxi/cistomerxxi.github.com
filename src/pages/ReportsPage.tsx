@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { exportExcel, exportPdf } from "@/lib/export";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import {
@@ -81,22 +81,20 @@ export default function ReportsPage() {
             <label htmlFor="dari" className="text-sm font-medium">
               Dari tanggal
             </label>
-            <Input
+            <DateInput
               id="dari"
-              type="date"
               value={dari}
-              onChange={(e) => setRange({ dari: e.target.value, sampai })}
+              onValueChange={(v) => setRange({ dari: v, sampai })}
             />
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="sampai" className="text-sm font-medium">
               Sampai tanggal
             </label>
-            <Input
+            <DateInput
               id="sampai"
-              type="date"
               value={sampai}
-              onChange={(e) => setRange({ dari, sampai: e.target.value })}
+              onValueChange={(v) => setRange({ dari, sampai: v })}
             />
           </div>
         </div>

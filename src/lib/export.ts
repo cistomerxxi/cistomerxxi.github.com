@@ -26,7 +26,7 @@ export async function exportExcel(r: ReportData) {
   const ws = wb.addWorksheet("Ringkasan");
   ws.columns = [{ width: 32 }, { width: 16 }, { width: 20 }];
   ws.addRow(["Laporan Penjualan"]).font = { bold: true, size: 14 };
-  ws.addRow(["Periode", `${r.dari} s/d ${r.sampai}`]);
+  ws.addRow(["Periode", `${formatTanggal(r.dari)} s/d ${formatTanggal(r.sampai)}`]);
   ws.addRow(["Jumlah transaksi", r.jumlah]);
   ws.addRow(["Total penjualan", r.total]).getCell(2).numFmt = RUPIAH_FMT;
   ws.addRow([]);
@@ -49,7 +49,7 @@ export async function exportExcel(r: ReportData) {
     { header: "Total", key: "total", width: 18 },
   ];
   wt.getRow(1).font = { bold: true };
-  wt.getColumn("tanggal").numFmt = "yyyy-mm-dd";
+  wt.getColumn("tanggal").numFmt = "dd/mm/yyyy";
   wt.getColumn("total").numFmt = RUPIAH_FMT;
   for (const s of r.sales) {
     wt.addRow({
@@ -70,7 +70,7 @@ export async function exportExcel(r: ReportData) {
     { header: "Subtotal", key: "subtotal", width: 18 },
   ];
   wi.getRow(1).font = { bold: true };
-  wi.getColumn("tanggal").numFmt = "yyyy-mm-dd";
+  wi.getColumn("tanggal").numFmt = "dd/mm/yyyy";
   wi.getColumn("harga").numFmt = RUPIAH_FMT;
   wi.getColumn("subtotal").numFmt = RUPIAH_FMT;
   const items = [...r.items].sort((a, b) =>
@@ -209,7 +209,7 @@ export async function exportPdf(r: ReportData) {
       header();
     }
     line([
-      { t: s.tanggal, x: left },
+      { t: formatTanggal(s.tanggal), x: left },
       { t: clip(s.customers?.nama ?? "-", 45), x: left + 30 },
       { t: clip(s.metode_bayar ?? "-", 12), x: left + 120 },
       { t: money(Number(s.total)), x: right, right: true },
