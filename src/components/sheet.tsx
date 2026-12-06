@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-/** Lembar yang naik dari bawah layar (untuk menu "Lainnya" di HP). */
+/** Lembar yang naik dari bawah layar di HP, dan jadi kotak di tengah layar di komputer. */
 export function Sheet({
   open,
   onClose,
@@ -28,7 +28,7 @@ export function Sheet({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="mx-0 mb-0 mt-auto w-full max-w-none rounded-t-2xl border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/50"
+      className="mx-0 mb-0 mt-auto w-full max-w-none rounded-t-2xl border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/50 md:m-auto md:max-w-lg md:rounded-2xl"
     >
       <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted" />

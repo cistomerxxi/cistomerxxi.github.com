@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { useDialogs } from "@/components/dialogs";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
@@ -43,6 +44,7 @@ export default function ProductsPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors },
@@ -115,7 +117,12 @@ export default function ProductsPage() {
 
   const openEdit = (p: Product) => {
     setEditing(p);
-    reset({ nama: p.nama, sku: p.sku ?? "", harga: p.harga, aktif: p.aktif });
+    reset({
+      nama: p.nama,
+      sku: p.sku ?? "",
+      harga: Number(p.harga) || 0,
+      aktif: p.aktif,
+    });
     setShowForm(true);
   };
 
@@ -176,13 +183,17 @@ export default function ProductsPage() {
             <label htmlFor="harga" className="text-sm font-medium">
               Harga
             </label>
-            <Input
-              id="harga"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              {...register("harga", { valueAsNumber: true })}
+            <Controller
+              control={control}
+              name="harga"
+              render={({ field }) => (
+                <CurrencyInput
+                  id="harga"
+                  value={field.value ?? 0}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                />
+              )}
             />
             {errors.harga && (
               <p className="text-sm text-destructive">{errors.harga.message}</p>
