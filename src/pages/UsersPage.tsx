@@ -1,7 +1,12 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, UserCheck, UserX } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { KeyRound, Pencil, Plus, UserCheck, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useAuth, type Profile, type Role } from "@/lib/auth";
 
@@ -11,10 +16,64 @@ type Patch = Partial<Pick<Profile, "nama" | "role" | "aktif">>;
 const selectClass =
   "h-9 rounded-md border bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
+const schema = z.object({
+  username: z
+    .string()
+    .trim()
+    .regex(
+      /^[a-zA-Z0-9._-]{3,30}$/,
+      "3-30 karakter: huruf, angka, titik, garis bawah, atau strip",
+    ),
+  nama: z.string().trim(),
+  password: z.string().min(6, "Kata sandi minimal 6 karakter"),
+  role: z.enum(["staf", "admin"]),
+});
+type FormValues = z.infer<typeof schema>;
+
+const emptyForm: FormValues = {
+  username: "",
+  nama: "",
+  password: "",
+  role: "staf",
+};
+
+// Pembuatan akun dan pengaturan ulang kata sandi dikerjakan di server
+// (Edge Function "manage-users") karena butuh kunci rahasia Supabase.
+async function callManageUsers(body: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke("manage-users", {
+    body,
+  });
+  if (error) {
+    let msg = error.message;
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const j = (await ctx.json()) as { error?: string };
+        if (j?.error) msg = j.error;
+      }
+    } catch {
+      // pakai pesan bawaan
+    }
+    throw new Error(msg);
+  }
+  return data;
+}
+
 export default function UsersPage() {
   const { isAdmin, session } = useAuth();
   const qc = useQueryClient();
   const myId = session?.user.id;
+  const [showForm, setShowForm] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: emptyForm,
+  });
 
   const { data: users, isPending, error } = useQuery({
     queryKey: ["profiles"],
@@ -41,6 +100,34 @@ export default function UsersPage() {
     onError: (e) => toast.error(e.message),
   });
 
+  const create = useMutation<unknown, Error, FormValues>({
+    mutationFn: (v) =>
+      callManageUsers({
+        action: "create",
+        username: v.username,
+        nama: v.nama,
+        password: v.password,
+        role: v.role,
+      }),
+    onSuccess: (_d, v) => {
+      toast.success(
+        `Pengguna dibuat. Login dengan username "${v.username.toLowerCase()}"`,
+      );
+      qc.invalidateQueries({ queryKey: ["profiles"] });
+      reset(emptyForm);
+      setShowForm(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const resetPassword = useMutation<unknown, Error, { id: string; password: string }>(
+    {
+      mutationFn: (v) => callManageUsers({ action: "reset_password", ...v }),
+      onSuccess: () => toast.success("Kata sandi diganti"),
+      onError: (e) => toast.error(e.message),
+    },
+  );
+
   if (!isAdmin) {
     return (
       <div className="flex flex-col gap-2">
@@ -52,15 +139,103 @@ export default function UsersPage() {
     );
   }
 
+  const busy = update.isPending || resetPassword.isPending;
+
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold">Pengguna</h1>
-        <p className="text-sm text-muted-foreground">
-          Atur peran dan status akun. Admin bisa mengelola semuanya, staf hanya
-          mencatat dan melihat penjualan.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Pengguna</h1>
+          <p className="text-sm text-muted-foreground">
+            Admin bisa mengelola semuanya, staf hanya mencatat dan melihat
+            penjualan.
+          </p>
+        </div>
+        {!showForm && (
+          <Button onClick={() => setShowForm(true)}>
+            <Plus /> Tambah
+          </Button>
+        )}
       </div>
+
+      {showForm && (
+        <form
+          onSubmit={handleSubmit((v) => create.mutate(v))}
+          className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+        >
+          <h2 className="font-semibold sm:col-span-2">Pengguna baru</h2>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="username" className="text-sm font-medium">
+              Username
+            </label>
+            <Input
+              id="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              {...register("username")}
+            />
+            {errors.username && (
+              <p className="text-sm text-destructive">
+                {errors.username.message}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="nama" className="text-sm font-medium">
+              Nama (opsional)
+            </label>
+            <Input id="nama" {...register("nama")} />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="password" className="text-sm font-medium">
+              Kata sandi
+            </label>
+            <Input
+              id="password"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              {...register("password")}
+            />
+            {errors.password && (
+              <p className="text-sm text-destructive">
+                {errors.password.message}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="role" className="text-sm font-medium">
+              Peran
+            </label>
+            <select id="role" className={selectClass} {...register("role")}>
+              <option value="staf">Staf</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" disabled={create.isPending}>
+              {create.isPending ? "Membuat..." : "Buat pengguna"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                reset(emptyForm);
+                setShowForm(false);
+              }}
+            >
+              Batal
+            </Button>
+          </div>
+        </form>
+      )}
 
       {isPending && <p className="text-sm text-muted-foreground">Memuat...</p>}
       {error && <p className="text-sm text-destructive">{error.message}</p>}
@@ -79,6 +254,7 @@ export default function UsersPage() {
             <tbody>
               {users.map((u) => {
                 const saya = u.id === myId;
+                const nama = u.nama ?? "pengguna";
                 return (
                   <tr key={u.id} className="border-t">
                     <td className="px-3 py-2">
@@ -93,8 +269,8 @@ export default function UsersPage() {
                       <select
                         className={selectClass}
                         value={u.role}
-                        disabled={saya || update.isPending}
-                        aria-label={`Peran ${u.nama ?? "pengguna"}`}
+                        disabled={saya || busy}
+                        aria-label={`Peran ${nama}`}
                         onChange={(e) =>
                           update.mutate({
                             id: u.id,
@@ -108,7 +284,9 @@ export default function UsersPage() {
                     </td>
                     <td
                       className={
-                        u.aktif ? "px-3 py-2 text-green-600" : "px-3 py-2 text-destructive"
+                        u.aktif
+                          ? "px-3 py-2 text-green-600"
+                          : "px-3 py-2 text-destructive"
                       }
                     >
                       {u.aktif ? "Aktif" : "Nonaktif"}
@@ -118,34 +296,51 @@ export default function UsersPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Ubah nama ${u.nama ?? "pengguna"}`}
-                          disabled={update.isPending}
+                          aria-label={`Ubah nama ${nama}`}
+                          disabled={busy}
                           onClick={() => {
-                            const nama = window.prompt("Nama baru", u.nama ?? "");
-                            if (nama && nama.trim() && nama.trim() !== u.nama) {
+                            const baru = window.prompt("Nama baru", u.nama ?? "");
+                            if (baru && baru.trim() && baru.trim() !== u.nama) {
                               update.mutate({
                                 id: u.id,
-                                patch: { nama: nama.trim() },
+                                patch: { nama: baru.trim() },
                               });
                             }
                           }}
                         >
                           <Pencil />
                         </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Ganti kata sandi ${nama}`}
+                          disabled={busy}
+                          onClick={() => {
+                            const pw = window.prompt(
+                              `Kata sandi baru untuk "${nama}" (minimal 6 karakter)`,
+                            );
+                            if (pw === null) return;
+                            if (pw.length < 6) {
+                              toast.error("Kata sandi minimal 6 karakter");
+                              return;
+                            }
+                            resetPassword.mutate({ id: u.id, password: pw });
+                          }}
+                        >
+                          <KeyRound />
+                        </Button>
                         {!saya && (
                           <Button
                             variant="ghost"
                             size="icon"
                             aria-label={
-                              u.aktif
-                                ? `Nonaktifkan ${u.nama ?? "pengguna"}`
-                                : `Aktifkan ${u.nama ?? "pengguna"}`
+                              u.aktif ? `Nonaktifkan ${nama}` : `Aktifkan ${nama}`
                             }
-                            disabled={update.isPending}
+                            disabled={busy}
                             onClick={() => {
                               const pesan = u.aktif
-                                ? `Nonaktifkan akun "${u.nama}"? Dia tidak bisa lagi mengakses data.`
-                                : `Aktifkan kembali akun "${u.nama}"?`;
+                                ? `Nonaktifkan akun "${nama}"? Dia tidak bisa lagi mengakses data.`
+                                : `Aktifkan kembali akun "${nama}"?`;
                               if (window.confirm(pesan)) {
                                 update.mutate({
                                   id: u.id,
@@ -166,28 +361,6 @@ export default function UsersPage() {
           </table>
         </div>
       )}
-
-      <section className="rounded-lg border p-4 text-sm">
-        <h2 className="mb-2 font-semibold">Menambah pengguna baru</h2>
-        <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
-          <li>
-            Buka dashboard Supabase, pilih project elte2, lalu Authentication →
-            Users → Add user → Create new user.
-          </li>
-          <li>
-            Isi email dengan <b>username@elte2.local</b> (contoh:
-            budi@elte2.local) dan kata sandi, aktifkan Auto Confirm User.
-          </li>
-          <li>
-            Orang itu login memakai username-nya. Akunnya muncul di daftar ini
-            sebagai staf, lalu kamu bisa mengubah perannya.
-          </li>
-        </ol>
-        <p className="mt-3 text-muted-foreground">
-          Lupa kata sandi? Atur ulang lewat dashboard Supabase: Authentication →
-          Users → pilih pengguna.
-        </p>
-      </section>
     </div>
   );
 }
