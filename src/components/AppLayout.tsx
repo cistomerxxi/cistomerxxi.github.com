@@ -8,6 +8,7 @@ const links = [
   { to: "/", label: "Beranda", end: true },
   { to: "/penjualan", label: "Penjualan", end: false },
   { to: "/impor", label: "Impor Excel", end: false },
+  { to: "/laporan", label: "Laporan", end: false },
   { to: "/produk", label: "Produk", end: false },
 ];
 
