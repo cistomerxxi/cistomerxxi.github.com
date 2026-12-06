@@ -9,6 +9,7 @@ import ImportPage from "@/pages/ImportPage";
 import LoginPage from "@/pages/LoginPage";
 import NewSalePage from "@/pages/NewSalePage";
 import ProductsPage from "@/pages/ProductsPage";
+import ReportsPage from "@/pages/ReportsPage";
 import SalesPage from "@/pages/SalesPage";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ export default function App() {
                 <Route path="/penjualan" element={<SalesPage />} />
                 <Route path="/penjualan/baru" element={<NewSalePage />} />
                 <Route path="/impor" element={<ImportPage />} />
+                <Route path="/laporan" element={<ReportsPage />} />
                 <Route path="/produk" element={<ProductsPage />} />
               </Route>
             </Route>
