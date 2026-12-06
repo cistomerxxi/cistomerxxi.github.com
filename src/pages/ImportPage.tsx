@@ -228,7 +228,6 @@ export default function ImportPage() {
                   <thead className="sticky top-0 bg-muted text-left">
                     <tr>
                       <th className="px-3 py-2">Baris</th>
-                      <th className="px-3 py-2">No. transaksi</th>
                       <th className="px-3 py-2">Tanggal</th>
                       <th className="px-3 py-2">Produk</th>
                       <th className="px-3 py-2 text-right">Qty</th>
@@ -240,7 +239,6 @@ export default function ImportPage() {
                     {parsed.rows.slice(0, PREVIEW_LIMIT).map((r) => (
                       <tr key={r.baris} className="border-t align-top">
                         <td className="px-3 py-2">{r.baris}</td>
-                        <td className="px-3 py-2">{r.nomor || "-"}</td>
                         <td className="px-3 py-2">{r.tanggal || "-"}</td>
                         <td className="px-3 py-2">{r.produk || "-"}</td>
                         <td className="px-3 py-2 text-right">{r.qty || "-"}</td>

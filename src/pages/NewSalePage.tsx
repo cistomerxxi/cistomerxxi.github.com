@@ -19,7 +19,6 @@ import { cn } from "@/lib/utils";
 import {
   formatRupiah,
   formatTanggal,
-  generateNomorTransaksi,
   toDateString,
 } from "@/lib/format";
 
@@ -37,7 +36,6 @@ const itemSchema = z.object({
 });
 
 const schema = z.object({
-  nomor_transaksi: z.string().trim().min(1, "Nomor transaksi wajib diisi"),
   tanggal: z.string().min(1, "Tanggal wajib diisi"),
   pelanggan: z.string().trim(),
   metode_bayar: z.string(),
@@ -70,7 +68,6 @@ export default function NewSalePage() {
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      nomor_transaksi: generateNomorTransaksi(),
       tanggal: toDateString(),
       pelanggan: "",
       metode_bayar: "Tunai",
@@ -82,10 +79,7 @@ export default function NewSalePage() {
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
   const items = useWatch({ control, name: "items" }) ?? [];
   const metode = useWatch({ control, name: "metode_bayar" });
-  const [nomor, tanggal] = useWatch({
-    control,
-    name: ["nomor_transaksi", "tanggal"],
-  });
+  const tanggal = useWatch({ control, name: "tanggal" });
 
   const total = items.reduce(
     (sum, i) => sum + (Number(i?.qty) || 0) * (Number(i?.harga_satuan) || 0),
@@ -132,7 +126,6 @@ export default function NewSalePage() {
   const save = useMutation<string, Error, FormValues>({
     mutationFn: async (v) => {
       const { data, error } = await supabase.rpc("create_sale", {
-        p_nomor_transaksi: v.nomor_transaksi,
         p_tanggal: v.tanggal,
         p_pelanggan: v.pelanggan,
         p_metode_bayar: v.metode_bayar,
@@ -152,12 +145,7 @@ export default function NewSalePage() {
       qc.invalidateQueries({ queryKey: ["sales"] });
       navigate("/penjualan");
     },
-    onError: (e) =>
-      toast.error(
-        e.message.includes("sales_nomor_transaksi_key")
-          ? "Nomor transaksi sudah dipakai"
-          : friendlyError(e.message),
-      ),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
   // Peringatan bawaan browser kalau tab ditutup saat isian belum disimpan
@@ -203,7 +191,7 @@ export default function NewSalePage() {
     navigate("/penjualan");
   };
 
-  const adaError = Boolean(errors.nomor_transaksi || errors.tanggal);
+  const adaError = Boolean(errors.tanggal);
   const detailTerbuka = ubahDetail || adaError;
 
   return (
@@ -214,11 +202,11 @@ export default function NewSalePage() {
         onSubmit={handleSubmit((v) => save.mutate(v))}
         className="flex flex-col gap-6"
       >
-        {/* Nomor dan tanggal sudah terisi otomatis, cukup diringkas */}
+        {/* Tanggal sudah terisi otomatis, cukup diringkas */}
         <section className="flex flex-col gap-3 rounded-lg border p-3">
           <div className="flex items-center justify-between gap-3 text-sm">
             <p className="min-w-0 truncate text-muted-foreground">
-              {nomor} · {tanggal ? formatTanggal(tanggal) : "-"}
+              {tanggal ? formatTanggal(tanggal) : "-"}
             </p>
             {!adaError && (
               <Button
@@ -234,17 +222,6 @@ export default function NewSalePage() {
 
           {detailTerbuka && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="nomor" className="text-sm font-medium">
-                  Nomor transaksi
-                </label>
-                <Input id="nomor" {...register("nomor_transaksi")} />
-                {errors.nomor_transaksi && (
-                  <p className="text-sm text-destructive">
-                    {errors.nomor_transaksi.message}
-                  </p>
-                )}
-              </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="tanggal" className="text-sm font-medium">
                   Tanggal

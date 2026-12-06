@@ -357,13 +357,13 @@ export async function downloadTemplate() {
   [
     "PETUNJUK PENGISIAN",
     "1. Hapus tiga baris contoh (CONTOH-001 dan CONTOH-002) sebelum mengunggah.",
-    "2. Satu baris = satu item. Satu transaksi dengan beberapa item memakai No Transaksi yang sama di setiap barisnya.",
+    "2. Satu baris = satu item. Satu transaksi dengan beberapa item memakai No Transaksi yang sama di setiap barisnya. Kolom ini hanya untuk mengelompokkan baris saat impor dan tidak disimpan.",
     "3. Kolom wajib: Tanggal, No Transaksi, Produk, Qty, Harga. Kolom SKU, Pelanggan, dan Metode Bayar boleh kosong.",
     "4. Format tanggal: YYYY-MM-DD (2026-12-05) atau DD/MM/YYYY (05/12/2026), atau sel tanggal biasa di Excel.",
     "5. Semua baris dalam satu transaksi harus bertanggal sama.",
     "6. Qty lebih dari 0, tanpa pemisah ribuan. Harga tanpa simbol Rp (15000 atau 15.000). Desimal memakai koma (2,5).",
     "7. Produk dicocokkan dengan master produk lewat SKU atau nama. Bila tidak cocok, nama tetap disimpan apa adanya.",
-    "8. No Transaksi yang sudah pernah tersimpan akan dilewati.",
+    "8. Impor tidak memeriksa data ganda: mengunggah file yang sama dua kali menyimpan datanya dua kali. Impor yang salah bisa dibatalkan di Riwayat impor.",
     "9. Maksimal 5000 baris per file.",
   ].forEach((t, i) => {
     const row = help.addRow([t]);
