@@ -2,99 +2,48 @@ import type { CellValue, Workbook } from "exceljs";
 import { z } from "zod";
 
 export const MAX_ROWS = 5000;
+// Judul kolom dicari di beberapa baris pertama, jadi file yang punya baris judul di atas tabel tetap terbaca
+const HEADER_SCAN_ROWS = 10;
 
-export type ImportRow = {
+export type ProductImportRow = {
   baris: number;
-  tanggal: string;
-  nomor_transaksi: string;
-  produk: string;
-  sku: string;
-  qty: number;
+  nama: string;
+  brand: string;
   harga: number;
-  pelanggan: string;
-  metode_bayar: string;
 };
 
 export type RowStatus = "valid" | "error" | "skipped";
 
 export type ParsedRow = {
   baris: number;
-  nomor: string;
-  tanggal: string;
-  produk: string;
-  qty: string;
+  nama: string;
+  brand: string;
   harga: string;
   status: RowStatus;
   errors: string[];
-  data: ImportRow | null;
+  data: ProductImportRow | null;
 };
 
 export type ParseResult = { rows: ParsedRow[]; headerError: string | null };
 
-type FieldKey =
-  | "tanggal"
-  | "nomor_transaksi"
-  | "produk"
-  | "sku"
-  | "qty"
-  | "harga"
-  | "pelanggan"
-  | "metode_bayar";
+type FieldKey = "nama" | "brand" | "harga";
 
-const ALL: FieldKey[] = [
-  "tanggal",
-  "nomor_transaksi",
-  "produk",
-  "sku",
-  "qty",
-  "harga",
-  "pelanggan",
-  "metode_bayar",
-];
-
-const REQUIRED: { key: FieldKey; label: string }[] = [
-  { key: "tanggal", label: "Tanggal" },
-  { key: "nomor_transaksi", label: "No Transaksi" },
-  { key: "produk", label: "Produk" },
-  { key: "qty", label: "Qty" },
-  { key: "harga", label: "Harga" },
-];
-
-// Nama kolom dinormalkan: huruf kecil, hanya a-z ("No. Transaksi" -> "notransaksi")
+// Judul kolom dinormalkan: huruf kecil, hanya a-z ("Sales Price" menjadi "salesprice")
 const ALIASES: Record<FieldKey, string[]> = {
-  tanggal: ["tanggal", "tgl"],
-  nomor_transaksi: ["notransaksi", "nomortransaksi", "nomor", "notrx"],
-  produk: ["produk", "namaproduk", "barang"],
-  sku: ["sku", "kode", "kodeproduk"],
-  qty: ["qty", "jumlah", "kuantitas"],
-  harga: ["harga", "hargasatuan"],
-  pelanggan: ["pelanggan", "customer", "namapelanggan"],
-  metode_bayar: ["metodebayar", "metode", "pembayaran"],
+  nama: ["name", "nama", "namaproduk", "produk"],
+  brand: ["brand", "merek", "merk"],
+  harga: ["salesprice", "hargajual", "harga", "price"],
 };
 
 const rowSchema = z.object({
-  tanggal: z
-    .string()
-    .min(1, "Tanggal tidak valid (gunakan YYYY-MM-DD atau DD/MM/YYYY)"),
-  nomor_transaksi: z.string().trim().min(1, "No Transaksi wajib diisi"),
-  produk: z.string().trim().min(1, "Produk wajib diisi"),
-  sku: z.string().trim(),
-  qty: z
-    .number({
-      required_error: "Qty wajib diisi",
-      invalid_type_error:
-        "Qty harus berupa angka tanpa pemisah ribuan (1500; desimal: 2,5)",
-    })
-    .positive("Qty harus lebih dari 0"),
+  nama: z.string().trim().min(1, "Name wajib diisi"),
+  brand: z.string().trim(),
   harga: z
     .number({
-      required_error: "Harga wajib diisi",
-      invalid_type_error:
-        "Harga harus berupa angka (15000 atau 15.000; desimal: 2,5)",
+      required_error: "Sales Price wajib diisi",
+      invalid_type_error: "Sales Price harus berupa angka (15000 atau 15.000)",
     })
-    .min(0, "Harga tidak boleh negatif"),
-  pelanggan: z.string().trim(),
-  metode_bayar: z.string().trim(),
+    .min(0, "Sales Price tidak boleh negatif"),
 });
 
 type Primitive = string | number | Date | null;
@@ -125,38 +74,10 @@ function normalizeHeader(v: Primitive) {
     .replace(/[^a-z]/g, "");
 }
 
-function isRealDate(y: number, m: number, d: number) {
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return (
-    dt.getUTCFullYear() === y &&
-    dt.getUTCMonth() === m - 1 &&
-    dt.getUTCDate() === d
+function matchesAlias(key: FieldKey, name: string) {
+  return ALIASES[key].some(
+    (a) => a === name || (a.length >= 5 && name.startsWith(a)),
   );
-}
-
-/** Mengembalikan YYYY-MM-DD, atau "" bila tidak valid */
-function parseTanggal(v: Primitive): string {
-  if (v === null) return "";
-  if (v instanceof Date) {
-    return isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
-  }
-  if (typeof v === "number") return "";
-  const s = v.trim();
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  if (m) {
-    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    return isRealDate(y, mo, d)
-      ? `${m[1]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-      : "";
-  }
-  m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s);
-  if (m) {
-    const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    return isRealDate(y, mo, d)
-      ? `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-      : "";
-  }
-  return "";
 }
 
 function toText(v: Primitive): string {
@@ -166,28 +87,25 @@ function toText(v: Primitive): string {
 }
 
 /**
- * Angka dari sel. Sel angka dipakai apa adanya. Sel teks dibaca dengan format
- * Indonesia: titik = pemisah ribuan, koma = desimal (maksimal 2 angka).
- * Titik ribuan hanya diterima bila allowThousands (untuk harga), karena pada
- * qty "1.500" bisa berarti 1,5 atau 1500. Teks lain menghasilkan NaN (ditolak).
+ * Harga dari sel. Sel angka dipakai apa adanya. Sel teks boleh memakai "Rp",
+ * titik ribuan (15.000), atau desimal (12,5). Teks lain menghasilkan NaN (ditolak).
  */
-export function toNumber(
-  v: Primitive,
-  allowThousands = false,
-): number | undefined {
+export function toHarga(v: Primitive): number | undefined {
   if (v === null) return undefined;
-  if (typeof v === "number") return v;
+  if (typeof v === "number") return Math.round(v * 100) / 100;
   if (v instanceof Date) return NaN;
-  const s = v.trim();
+  const s = v.replace(/rp\.?/gi, "").replace(/\s/g, "");
   if (s === "") return undefined;
-  if (/^\d+(,\d{1,2})?$/.test(s)) return Number(s.replace(",", "."));
-  if (allowThousands && /^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
-    return Number(s.replaceAll(".", ""));
+  if (/^\d+$/.test(s)) return Number(s);
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+    return Number(s.replaceAll(".", "").replace(",", "."));
   }
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return Number(s.replaceAll(",", ""));
+  if (/^\d+[.,]\d{1,2}$/.test(s)) return Number(s.replace(",", "."));
   return NaN;
 }
 
-export async function parseSalesWorkbook(file: File): Promise<ParseResult> {
+export async function parseProductsWorkbook(file: File): Promise<ParseResult> {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await file.arrayBuffer());
@@ -195,22 +113,33 @@ export async function parseSalesWorkbook(file: File): Promise<ParseResult> {
   const ws = wb.worksheets[0];
   if (!ws) return { rows: [], headerError: "File tidak memiliki sheet." };
 
+  // Cari baris judul: yang memuat kolom Name dan Sales Price
+  let headerRow = 0;
   const colIndex: Partial<Record<FieldKey, number>> = {};
-  ws.getRow(1).eachCell((cell, col) => {
-    const name = normalizeHeader(prim(cell.value));
-    for (const key of ALL) {
-      if (!colIndex[key] && ALIASES[key].includes(name)) colIndex[key] = col;
+  for (let r = 1; r <= Math.min(HEADER_SCAN_ROWS, ws.rowCount); r++) {
+    const found: Partial<Record<FieldKey, number>> = {};
+    ws.getRow(r).eachCell((cell, col) => {
+      const name = normalizeHeader(prim(cell.value));
+      if (!name) return;
+      for (const key of Object.keys(ALIASES) as FieldKey[]) {
+        if (!found[key] && matchesAlias(key, name)) found[key] = col;
+      }
+    });
+    if (found.nama && found.harga) {
+      headerRow = r;
+      Object.assign(colIndex, found);
+      break;
     }
-  });
+  }
 
-  const missing = REQUIRED.filter((r) => !colIndex[r.key]).map((r) => r.label);
-  if (missing.length > 0) {
+  if (!headerRow) {
     return {
       rows: [],
-      headerError: `Kolom wajib tidak ditemukan di baris pertama: ${missing.join(", ")}. Gunakan template yang disediakan.`,
+      headerError:
+        "Kolom Name dan Sales Price tidak ditemukan. Pastikan judul kolom ada di baris pertama (Name, Brand, Sales Price), atau unduh template.",
     };
   }
-  if (ws.rowCount - 1 > MAX_ROWS) {
+  if (ws.rowCount - headerRow > MAX_ROWS) {
     return {
       rows: [],
       headerError: `Maksimal ${MAX_ROWS} baris per impor. Pecah file menjadi beberapa bagian.`,
@@ -218,34 +147,28 @@ export async function parseSalesWorkbook(file: File): Promise<ParseResult> {
   }
 
   const rows: ParsedRow[] = [];
-  for (let r = 2; r <= ws.rowCount; r++) {
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const raw = {} as Record<FieldKey, Primitive>;
-    for (const k of ALL) {
+    for (const k of Object.keys(ALIASES) as FieldKey[]) {
       const idx = colIndex[k];
       raw[k] = idx ? prim(row.getCell(idx).value) : null;
     }
-    if (ALL.every((k) => raw[k] === null || raw[k] === "")) continue;
+    if ((Object.keys(raw) as FieldKey[]).every((k) => toText(raw[k]) === "")) {
+      continue;
+    }
 
-    const tanggal = parseTanggal(raw.tanggal);
     const candidate = {
-      tanggal,
-      nomor_transaksi: toText(raw.nomor_transaksi),
-      produk: toText(raw.produk),
-      sku: toText(raw.sku),
-      qty: toNumber(raw.qty),
-      harga: toNumber(raw.harga, true),
-      pelanggan: toText(raw.pelanggan),
-      metode_bayar: toText(raw.metode_bayar),
+      nama: toText(raw.nama),
+      brand: toText(raw.brand),
+      harga: toHarga(raw.harga),
     };
     const res = rowSchema.safeParse(candidate);
 
     rows.push({
       baris: r,
-      nomor: candidate.nomor_transaksi,
-      tanggal: tanggal || toText(raw.tanggal),
-      produk: candidate.produk,
-      qty: toText(raw.qty),
+      nama: candidate.nama,
+      brand: candidate.brand,
       harga: toText(raw.harga),
       status: res.success ? "valid" : "error",
       errors: res.success ? [] : res.error.issues.map((i) => i.message),
@@ -253,35 +176,24 @@ export async function parseSalesWorkbook(file: File): Promise<ParseResult> {
     });
   }
 
-  // Pemeriksaan per transaksi: tanggal harus sama, dan satu baris bermasalah
-  // membuat seluruh transaksi dilewati agar tidak tersimpan setengah-setengah.
-  const byNomor = new Map<string, ParsedRow[]>();
-  for (const r of rows) {
-    if (!r.nomor) continue;
-    const g = byNomor.get(r.nomor);
-    if (g) g.push(r);
-    else byNomor.set(r.nomor, [r]);
-  }
-  for (const group of byNomor.values()) {
-    const first = group.find((g) => g.data);
-    if (first?.data) {
-      for (const g of group) {
-        if (g.data && g.data.tanggal !== first.data.tanggal) {
-          g.status = "error";
-          g.errors.push("Tanggal berbeda dengan baris lain pada transaksi yang sama");
-          g.data = null;
-        }
-      }
+  // Name + Brand yang sama muncul lebih dari sekali: baris paling bawah yang dipakai
+  const keyOf = (d: ProductImportRow) =>
+    `${d.nama.toLowerCase()}|${d.brand.toLowerCase()}`;
+  const lastIndex = new Map<string, number>();
+  rows.forEach((r, i) => {
+    if (r.data) lastIndex.set(keyOf(r.data), i);
+  });
+  rows.forEach((r, i) => {
+    if (!r.data) return;
+    const last = lastIndex.get(keyOf(r.data));
+    if (last !== undefined && last !== i) {
+      r.status = "skipped";
+      r.errors.push(
+        `Diganti oleh baris ${rows[last].baris} (Name dan Brand sama)`,
+      );
+      r.data = null;
     }
-    if (group.some((g) => g.status === "error")) {
-      for (const g of group) {
-        if (g.status === "valid") {
-          g.status = "skipped";
-          g.errors.push("Dilewati: ada baris lain pada transaksi ini yang bermasalah");
-        }
-      }
-    }
-  }
+  });
 
   return { rows, headerError: null };
 }
@@ -302,86 +214,43 @@ async function saveWorkbook(wb: Workbook, filename: string) {
 export async function downloadTemplate() {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Penjualan");
+  const ws = wb.addWorksheet("Produk");
 
   ws.columns = [
-    { header: "Tanggal", key: "tanggal", width: 14 },
-    { header: "No Transaksi", key: "nomor", width: 20 },
-    { header: "Produk", key: "produk", width: 28 },
-    { header: "SKU", key: "sku", width: 14 },
-    { header: "Qty", key: "qty", width: 8 },
-    { header: "Harga", key: "harga", width: 14 },
-    { header: "Pelanggan", key: "pelanggan", width: 22 },
-    { header: "Metode Bayar", key: "metode", width: 16 },
+    { header: "Name", key: "nama", width: 32 },
+    { header: "Brand", key: "brand", width: 20 },
+    { header: "Sales Price", key: "harga", width: 16 },
   ];
   ws.getRow(1).font = { bold: true };
-  ws.getColumn("tanggal").numFmt = "yyyy-mm-dd";
-
-  const now = new Date();
-  const tgl = new Date(
-    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
-  );
-  ws.addRow({
-    tanggal: tgl,
-    nomor: "CONTOH-001",
-    produk: "Contoh produk A",
-    sku: "A-001",
-    qty: 2,
-    harga: 15000,
-    pelanggan: "Budi",
-    metode: "Tunai",
-  });
-  ws.addRow({
-    tanggal: tgl,
-    nomor: "CONTOH-001",
-    produk: "Contoh produk B",
-    sku: "",
-    qty: 1,
-    harga: 8000,
-    pelanggan: "Budi",
-    metode: "Tunai",
-  });
-  ws.addRow({
-    tanggal: tgl,
-    nomor: "CONTOH-002",
-    produk: "Contoh produk A",
-    sku: "A-001",
-    qty: 3,
-    harga: 15000,
-    pelanggan: "",
-    metode: "QRIS",
-  });
+  ws.getColumn("harga").numFmt = "#,##0";
 
   const help = wb.addWorksheet("Petunjuk");
   help.columns = [{ width: 100 }];
   [
     "PETUNJUK PENGISIAN",
-    "1. Hapus tiga baris contoh (CONTOH-001 dan CONTOH-002) sebelum mengunggah.",
-    "2. Satu baris = satu item. Satu transaksi dengan beberapa item memakai No Transaksi yang sama di setiap barisnya.",
-    "3. Kolom wajib: Tanggal, No Transaksi, Produk, Qty, Harga. Kolom SKU, Pelanggan, dan Metode Bayar boleh kosong.",
-    "4. Format tanggal: YYYY-MM-DD (2026-12-05) atau DD/MM/YYYY (05/12/2026), atau sel tanggal biasa di Excel.",
-    "5. Semua baris dalam satu transaksi harus bertanggal sama.",
-    "6. Qty lebih dari 0, tanpa pemisah ribuan. Harga tanpa simbol Rp (15000 atau 15.000). Desimal memakai koma (2,5).",
-    "7. Produk dicocokkan dengan master produk lewat SKU atau nama. Bila tidak cocok, nama tetap disimpan apa adanya.",
-    "8. No Transaksi yang sudah pernah tersimpan akan dilewati.",
-    "9. Maksimal 5000 baris per file.",
+    "1. Isi mulai baris kedua di sheet Produk. Satu baris = satu produk.",
+    "2. Kolom: Name (wajib), Brand (boleh kosong), Sales Price (wajib).",
+    "3. Sales Price berupa angka tanpa simbol, misalnya 15000. Format 15.000 atau Rp 15.000 juga dibaca.",
+    "4. Produk dengan Name dan Brand yang sama dengan yang sudah ada tidak digandakan: harganya diperbarui.",
+    "5. Bila Name dan Brand yang sama muncul dua kali di file, baris paling bawah yang dipakai.",
+    "6. Maksimal 5000 baris per file.",
   ].forEach((t, i) => {
     const row = help.addRow([t]);
     if (i === 0) row.font = { bold: true };
   });
 
-  await saveWorkbook(wb, "template-impor-penjualan.xlsx");
+  await saveWorkbook(wb, "template-impor-produk.xlsx");
 }
 
 export async function downloadErrorReport(
-  items: { baris: number | null; nomor: string; pesan: string }[],
+  items: { baris: number; nama: string; pesan: string }[],
 ) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Masalah");
   ws.columns = [
     { header: "Baris", key: "baris", width: 8 },
-    { header: "No Transaksi", key: "nomor", width: 22 },
+    { header: "Name", key: "nama", width: 32 },
     { header: "Masalah", key: "pesan", width: 80 },
   ];
   ws.getRow(1).font = { bold: true };

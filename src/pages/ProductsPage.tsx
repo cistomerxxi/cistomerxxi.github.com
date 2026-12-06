@@ -18,14 +18,14 @@ import { formatRupiah } from "@/lib/format";
 type Product = {
   id: string;
   nama: string;
-  sku: string | null;
+  brand: string | null;
   harga: number;
   aktif: boolean;
 };
 
 const schema = z.object({
   nama: z.string().trim().min(1, "Nama wajib diisi"),
-  sku: z.string().trim(),
+  brand: z.string().trim(),
   harga: z
     .number({ invalid_type_error: "Harga harus berupa angka" })
     .min(0, "Harga tidak boleh negatif"),
@@ -33,7 +33,7 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-const emptyForm: FormValues = { nama: "", sku: "", harga: 0, aktif: true };
+const emptyForm: FormValues = { nama: "", brand: "", harga: 0, aktif: true };
 
 export default function ProductsPage() {
   const { isAdmin } = useAuth();
@@ -58,7 +58,7 @@ export default function ProductsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("products")
-        .select("id, nama, sku, harga, aktif")
+        .select("id, nama, brand, harga, aktif")
         .order("nama");
       if (error) throw error;
       return data as Product[];
@@ -75,7 +75,7 @@ export default function ProductsPage() {
     mutationFn: async (v) => {
       const payload = {
         nama: v.nama,
-        sku: v.sku || null,
+        brand: v.brand || null,
         harga: v.harga,
         aktif: v.aktif,
       };
@@ -91,8 +91,8 @@ export default function ProductsPage() {
     },
     onError: (e) =>
       toast.error(
-        e.message.includes("sku")
-          ? "SKU sudah dipakai produk lain"
+        e.message.includes("products_nama_brand_key")
+          ? "Produk dengan nama dan brand yang sama sudah ada"
           : friendlyError(e.message),
       ),
   });
@@ -119,7 +119,7 @@ export default function ProductsPage() {
     setEditing(p);
     reset({
       nama: p.nama,
-      sku: p.sku ?? "",
+      brand: p.brand ?? "",
       harga: Number(p.harga) || 0,
       aktif: p.aktif,
     });
@@ -173,10 +173,10 @@ export default function ProductsPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="sku" className="text-sm font-medium">
-              SKU (opsional)
+            <label htmlFor="brand" className="text-sm font-medium">
+              Brand (opsional)
             </label>
-            <Input id="sku" {...register("sku")} />
+            <Input id="brand" {...register("brand")} />
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -225,7 +225,7 @@ export default function ProductsPage() {
           title="Belum ada produk"
           description={
             isAdmin
-              ? "Tambahkan produk pertamamu supaya bisa dipilih saat mencatat penjualan."
+              ? "Tambahkan produk satu per satu, atau impor daftar produk dari Excel lewat menu Impor."
               : "Minta admin untuk menambahkan produk."
           }
           action={
@@ -244,7 +244,7 @@ export default function ProductsPage() {
             <thead className="bg-muted text-left">
               <tr>
                 <th className="px-3 py-2">Nama</th>
-                <th className="px-3 py-2">SKU</th>
+                <th className="px-3 py-2">Brand</th>
                 <th className="px-3 py-2 text-right">Harga</th>
                 <th className="px-3 py-2">Status</th>
                 {isAdmin && <th className="px-3 py-2" />}
@@ -254,7 +254,7 @@ export default function ProductsPage() {
               {products.map((p) => (
                 <tr key={p.id} className="border-t">
                   <td className="px-3 py-2">{p.nama}</td>
-                  <td className="px-3 py-2">{p.sku ?? "-"}</td>
+                  <td className="px-3 py-2">{p.brand ?? "-"}</td>
                   <td className="px-3 py-2 text-right">
                     {formatRupiah(p.harga)}
                   </td>
