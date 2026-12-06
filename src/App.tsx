@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth";
 import AppLayout from "@/components/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import CustomersPage from "@/pages/CustomersPage";
 import HomePage from "@/pages/HomePage";
 import ImportPage from "@/pages/ImportPage";
 import LoginPage from "@/pages/LoginPage";
@@ -11,6 +12,7 @@ import NewSalePage from "@/pages/NewSalePage";
 import ProductsPage from "@/pages/ProductsPage";
 import ReportsPage from "@/pages/ReportsPage";
 import SalesPage from "@/pages/SalesPage";
+import UsersPage from "@/pages/UsersPage";
 
 const queryClient = new QueryClient();
 
@@ -29,6 +31,8 @@ export default function App() {
                 <Route path="/impor" element={<ImportPage />} />
                 <Route path="/laporan" element={<ReportsPage />} />
                 <Route path="/produk" element={<ProductsPage />} />
+                <Route path="/pelanggan" element={<CustomersPage />} />
+                <Route path="/pengguna" element={<UsersPage />} />
               </Route>
             </Route>
           </Routes>
