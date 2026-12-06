@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDialogs } from "@/components/dialogs";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
+import { friendlyError } from "@/lib/errors";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 
 type Customer = {
@@ -30,6 +33,7 @@ const emptyForm: FormValues = { nama: "", kontak: "" };
 
 export default function CustomersPage() {
   const { isAdmin } = useAuth();
+  const { confirm } = useDialogs();
   const qc = useQueryClient();
   const [cari, setCari] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -45,7 +49,7 @@ export default function CustomersPage() {
     defaultValues: emptyForm,
   });
 
-  const { data: customers, isPending, error } = useQuery({
+  const { data: customers, isPending, error, refetch } = useQuery({
     queryKey: ["customers"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -82,7 +86,7 @@ export default function CustomersPage() {
       refresh();
       closeForm();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
   const remove = useMutation<void, Error, string>({
@@ -94,7 +98,7 @@ export default function CustomersPage() {
       toast.success("Pelanggan dihapus");
       refresh();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
   const openNew = () => {
@@ -107,6 +111,16 @@ export default function CustomersPage() {
     setEditing(c);
     reset({ nama: c.nama, kontak: c.kontak ?? "" });
     setShowForm(true);
+  };
+
+  const onDelete = async (c: Customer) => {
+    const ok = await confirm({
+      title: "Hapus pelanggan?",
+      message: `"${c.nama}" akan dihapus. Transaksinya tetap tersimpan, hanya tanpa nama pelanggan.`,
+      confirmLabel: "Hapus",
+      destructive: true,
+    });
+    if (ok) remove.mutate(c.id);
   };
 
   const q = cari.trim().toLowerCase();
@@ -146,7 +160,7 @@ export default function CustomersPage() {
             <label htmlFor="nama" className="text-sm font-medium">
               Nama
             </label>
-            <Input id="nama" {...register("nama")} />
+            <Input id="nama" autoFocus {...register("nama")} />
             {errors.nama && (
               <p className="text-sm text-destructive">{errors.nama.message}</p>
             )}
@@ -156,7 +170,11 @@ export default function CustomersPage() {
             <label htmlFor="kontak" className="text-sm font-medium">
               Kontak (opsional)
             </label>
-            <Input id="kontak" placeholder="No. HP atau alamat" {...register("kontak")} />
+            <Input
+              id="kontak"
+              placeholder="No. HP atau alamat"
+              {...register("kontak")}
+            />
           </div>
 
           <div className="flex gap-2 sm:col-span-2">
@@ -171,20 +189,27 @@ export default function CustomersPage() {
       )}
 
       <Input
+        type="search"
         placeholder="Cari nama atau kontak..."
         value={cari}
         onChange={(e) => setCari(e.target.value)}
         aria-label="Cari pelanggan"
       />
 
-      {isPending && <p className="text-sm text-muted-foreground">Memuat...</p>}
-      {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {isPending && <ListSkeleton />}
+      {error && <ErrorState message={error.message} onRetry={() => refetch()} />}
 
-      {customers && tampil.length === 0 && (
+      {customers && customers.length === 0 && (
+        <EmptyState
+          icon={Users}
+          title="Belum ada pelanggan"
+          description="Pelanggan akan muncul di sini setelah kamu mengisi nama pelanggan saat mencatat penjualan, atau tambahkan sendiri."
+        />
+      )}
+
+      {customers && customers.length > 0 && tampil.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {customers.length === 0
-            ? "Belum ada pelanggan."
-            : "Tidak ada pelanggan yang cocok."}
+          Tidak ada pelanggan yang cocok dengan "{cari}".
         </p>
       )}
 
@@ -228,15 +253,7 @@ export default function CustomersPage() {
                           variant="ghost"
                           size="icon"
                           aria-label={`Hapus ${c.nama}`}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Hapus pelanggan "${c.nama}"? Transaksinya tetap tersimpan tanpa nama pelanggan.`,
-                              )
-                            ) {
-                              remove.mutate(c.id);
-                            }
-                          }}
+                          onClick={() => onDelete(c)}
                         >
                           <Trash2 />
                         </Button>
