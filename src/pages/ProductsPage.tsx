@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDialogs } from "@/components/dialogs";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/states";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
+import { friendlyError } from "@/lib/errors";
 import { formatRupiah } from "@/lib/format";
 
 type Product = {
@@ -33,6 +36,7 @@ const emptyForm: FormValues = { nama: "", sku: "", harga: 0, aktif: true };
 
 export default function ProductsPage() {
   const { isAdmin } = useAuth();
+  const { confirm } = useDialogs();
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
@@ -47,7 +51,7 @@ export default function ProductsPage() {
     defaultValues: emptyForm,
   });
 
-  const { data: products, isPending, error } = useQuery({
+  const { data: products, isPending, error, refetch } = useQuery({
     queryKey: ["products"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -85,7 +89,9 @@ export default function ProductsPage() {
     },
     onError: (e) =>
       toast.error(
-        e.message.includes("sku") ? "SKU sudah dipakai produk lain" : e.message,
+        e.message.includes("sku")
+          ? "SKU sudah dipakai produk lain"
+          : friendlyError(e.message),
       ),
   });
 
@@ -98,7 +104,7 @@ export default function ProductsPage() {
       toast.success("Produk dihapus");
       qc.invalidateQueries({ queryKey: ["products"] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
   const openNew = () => {
@@ -111,6 +117,16 @@ export default function ProductsPage() {
     setEditing(p);
     reset({ nama: p.nama, sku: p.sku ?? "", harga: p.harga, aktif: p.aktif });
     setShowForm(true);
+  };
+
+  const onDelete = async (p: Product) => {
+    const ok = await confirm({
+      title: "Hapus produk?",
+      message: `"${p.nama}" akan dihapus. Riwayat penjualan yang sudah tercatat tetap tersimpan.`,
+      confirmLabel: "Hapus",
+      destructive: true,
+    });
+    if (ok) remove.mutate(p.id);
   };
 
   return (
@@ -143,7 +159,7 @@ export default function ProductsPage() {
             <label htmlFor="nama" className="text-sm font-medium">
               Nama
             </label>
-            <Input id="nama" {...register("nama")} />
+            <Input id="nama" autoFocus {...register("nama")} />
             {errors.nama && (
               <p className="text-sm text-destructive">{errors.nama.message}</p>
             )}
@@ -163,6 +179,7 @@ export default function ProductsPage() {
             <Input
               id="harga"
               type="number"
+              inputMode="decimal"
               min={0}
               step="any"
               {...register("harga", { valueAsNumber: true })}
@@ -172,8 +189,9 @@ export default function ProductsPage() {
             )}
           </div>
 
-          <label className="flex items-center gap-2 text-sm sm:self-end">
-            <input type="checkbox" {...register("aktif")} /> Produk aktif
+          <label className="flex min-h-11 items-center gap-3 text-sm sm:self-end">
+            <input type="checkbox" className="size-5" {...register("aktif")} />
+            Produk aktif
           </label>
 
           <div className="flex gap-2 sm:col-span-2">
@@ -187,11 +205,26 @@ export default function ProductsPage() {
         </form>
       )}
 
-      {isPending && <p className="text-sm text-muted-foreground">Memuat...</p>}
-      {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {isPending && <ListSkeleton />}
+      {error && <ErrorState message={error.message} onRetry={() => refetch()} />}
 
       {products && products.length === 0 && (
-        <p className="text-sm text-muted-foreground">Belum ada produk.</p>
+        <EmptyState
+          icon={Package}
+          title="Belum ada produk"
+          description={
+            isAdmin
+              ? "Tambahkan produk pertamamu supaya bisa dipilih saat mencatat penjualan."
+              : "Minta admin untuk menambahkan produk."
+          }
+          action={
+            isAdmin && !showForm ? (
+              <Button onClick={openNew}>
+                <Plus /> Tambah produk
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       {products && products.length > 0 && (
@@ -230,11 +263,7 @@ export default function ProductsPage() {
                           variant="ghost"
                           size="icon"
                           aria-label={`Hapus ${p.nama}`}
-                          onClick={() => {
-                            if (window.confirm(`Hapus produk "${p.nama}"?`)) {
-                              remove.mutate(p.id);
-                            }
-                          }}
+                          onClick={() => onDelete(p)}
                         >
                           <Trash2 />
                         </Button>
