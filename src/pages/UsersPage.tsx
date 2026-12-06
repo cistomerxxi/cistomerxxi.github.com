@@ -7,14 +7,17 @@ import { KeyRound, Pencil, Plus, UserCheck, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDialogs } from "@/components/dialogs";
+import { ErrorState, ListSkeleton } from "@/components/states";
 import { supabase } from "@/lib/supabase";
 import { useAuth, type Profile, type Role } from "@/lib/auth";
+import { friendlyError } from "@/lib/errors";
 
 type Row = Profile & { created_at: string };
 type Patch = Partial<Pick<Profile, "nama" | "role" | "aktif">>;
 
 const selectClass =
-  "h-9 rounded-md border bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  "h-11 rounded-md border bg-transparent px-2 text-base shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-9 sm:text-sm";
 
 const schema = z.object({
   username: z
@@ -61,6 +64,7 @@ async function callManageUsers(body: Record<string, unknown>) {
 
 export default function UsersPage() {
   const { isAdmin, session } = useAuth();
+  const { confirm, prompt } = useDialogs();
   const qc = useQueryClient();
   const myId = session?.user.id;
   const [showForm, setShowForm] = useState(false);
@@ -75,7 +79,7 @@ export default function UsersPage() {
     defaultValues: emptyForm,
   });
 
-  const { data: users, isPending, error } = useQuery({
+  const { data: users, isPending, error, refetch } = useQuery({
     queryKey: ["profiles"],
     enabled: isAdmin,
     queryFn: async () => {
@@ -97,7 +101,7 @@ export default function UsersPage() {
       toast.success("Perubahan disimpan");
       qc.invalidateQueries({ queryKey: ["profiles"] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
   const create = useMutation<unknown, Error, FormValues>({
@@ -117,14 +121,14 @@ export default function UsersPage() {
       reset(emptyForm);
       setShowForm(false);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
 
   const resetPassword = useMutation<unknown, Error, { id: string; password: string }>(
     {
       mutationFn: (v) => callManageUsers({ action: "reset_password", ...v }),
       onSuccess: () => toast.success("Kata sandi diganti"),
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toast.error(friendlyError(e.message)),
     },
   );
 
@@ -140,6 +144,48 @@ export default function UsersPage() {
   }
 
   const busy = update.isPending || resetPassword.isPending;
+
+  const onRename = async (u: Row) => {
+    const baru = await prompt({
+      title: "Ubah nama",
+      label: "Nama",
+      defaultValue: u.nama ?? "",
+      confirmLabel: "Simpan",
+    });
+    if (baru && baru !== u.nama) {
+      update.mutate({ id: u.id, patch: { nama: baru } });
+    }
+  };
+
+  const onResetPassword = async (u: Row) => {
+    const pw = await prompt({
+      title: "Ganti kata sandi",
+      message: `Kata sandi baru untuk "${u.nama ?? "pengguna"}". Sampaikan ke orangnya setelah disimpan.`,
+      label: "Kata sandi baru",
+      minLength: 6,
+      confirmLabel: "Ganti",
+    });
+    if (pw) resetPassword.mutate({ id: u.id, password: pw });
+  };
+
+  const onToggleActive = async (u: Row) => {
+    const nama = u.nama ?? "pengguna";
+    const ok = await confirm(
+      u.aktif
+        ? {
+            title: "Nonaktifkan akun?",
+            message: `"${nama}" tidak akan bisa lagi mengakses data sampai diaktifkan kembali.`,
+            confirmLabel: "Nonaktifkan",
+            destructive: true,
+          }
+        : {
+            title: "Aktifkan kembali akun?",
+            message: `"${nama}" akan bisa mengakses data lagi.`,
+            confirmLabel: "Aktifkan",
+          },
+    );
+    if (ok) update.mutate({ id: u.id, patch: { aktif: !u.aktif } });
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -171,6 +217,7 @@ export default function UsersPage() {
             </label>
             <Input
               id="username"
+              autoFocus
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -237,8 +284,8 @@ export default function UsersPage() {
         </form>
       )}
 
-      {isPending && <p className="text-sm text-muted-foreground">Memuat...</p>}
-      {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {isPending && <ListSkeleton rows={3} />}
+      {error && <ErrorState message={error.message} onRetry={() => refetch()} />}
 
       {users && (
         <div className="overflow-x-auto rounded-lg border">
@@ -298,15 +345,7 @@ export default function UsersPage() {
                           size="icon"
                           aria-label={`Ubah nama ${nama}`}
                           disabled={busy}
-                          onClick={() => {
-                            const baru = window.prompt("Nama baru", u.nama ?? "");
-                            if (baru && baru.trim() && baru.trim() !== u.nama) {
-                              update.mutate({
-                                id: u.id,
-                                patch: { nama: baru.trim() },
-                              });
-                            }
-                          }}
+                          onClick={() => onRename(u)}
                         >
                           <Pencil />
                         </Button>
@@ -315,17 +354,7 @@ export default function UsersPage() {
                           size="icon"
                           aria-label={`Ganti kata sandi ${nama}`}
                           disabled={busy}
-                          onClick={() => {
-                            const pw = window.prompt(
-                              `Kata sandi baru untuk "${nama}" (minimal 6 karakter)`,
-                            );
-                            if (pw === null) return;
-                            if (pw.length < 6) {
-                              toast.error("Kata sandi minimal 6 karakter");
-                              return;
-                            }
-                            resetPassword.mutate({ id: u.id, password: pw });
-                          }}
+                          onClick={() => onResetPassword(u)}
                         >
                           <KeyRound />
                         </Button>
@@ -337,17 +366,7 @@ export default function UsersPage() {
                               u.aktif ? `Nonaktifkan ${nama}` : `Aktifkan ${nama}`
                             }
                             disabled={busy}
-                            onClick={() => {
-                              const pesan = u.aktif
-                                ? `Nonaktifkan akun "${nama}"? Dia tidak bisa lagi mengakses data.`
-                                : `Aktifkan kembali akun "${nama}"?`;
-                              if (window.confirm(pesan)) {
-                                update.mutate({
-                                  id: u.id,
-                                  patch: { aktif: !u.aktif },
-                                });
-                              }
-                            }}
+                            onClick={() => onToggleActive(u)}
                           >
                             {u.aktif ? <UserX /> : <UserCheck />}
                           </Button>
