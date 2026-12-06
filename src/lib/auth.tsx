@@ -9,7 +9,12 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
 export type Role = "admin" | "staf";
-export type Profile = { id: string; nama: string | null; role: Role };
+export type Profile = {
+  id: string;
+  nama: string | null;
+  role: Role;
+  aktif: boolean;
+};
 
 type AuthState = {
   session: Session | null;
@@ -48,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     supabase
       .from("profiles")
-      .select("id, nama, role")
+      .select("id, nama, role, aktif")
       .eq("id", userId)
       .maybeSingle()
       .then(({ data }) => {
@@ -65,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session,
     profile,
     loading,
-    isAdmin: profile?.role === "admin",
+    isAdmin: profile?.role === "admin" && profile.aktif,
     signOut: async () => {
       await supabase.auth.signOut();
     },
