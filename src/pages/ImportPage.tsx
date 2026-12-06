@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useDialogs } from "@/components/dialogs";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
+import { friendlyError } from "@/lib/errors";
 import { formatRupiah } from "@/lib/format";
 import {
   downloadErrorReport,
@@ -46,6 +48,7 @@ const statusLabel = {
 
 export default function ImportPage() {
   const { isAdmin } = useAuth();
+  const { confirm } = useDialogs();
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
@@ -99,7 +102,7 @@ export default function ImportPage() {
       qc.invalidateQueries({ queryKey: ["import-batches"] });
       toast.success(`${res.sukses} transaksi berhasil diimpor`);
     },
-    onError: (e) => toast.error(`Impor gagal: ${e.message}`),
+    onError: (e) => toast.error(`Impor gagal: ${friendlyError(e.message)}`),
   });
 
   const cancel = useMutation<void, Error, string>({
@@ -112,8 +115,18 @@ export default function ImportPage() {
       qc.invalidateQueries({ queryKey: ["sales"] });
       qc.invalidateQueries({ queryKey: ["import-batches"] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e.message)),
   });
+
+  const onCancelBatch = async (b: Batch) => {
+    const ok = await confirm({
+      title: "Batalkan impor?",
+      message: `Semua penjualan dari impor "${b.nama_file}" (${b.jumlah_sukses} transaksi) akan dihapus.`,
+      confirmLabel: "Batalkan impor",
+      destructive: true,
+    });
+    if (ok) cancel.mutate(b.id);
+  };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -183,7 +196,7 @@ export default function ImportPage() {
             </p>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-md bg-muted p-3">
                   <p className="text-xs text-muted-foreground">Total baris</p>
                   <p className="text-lg font-bold">{parsed.rows.length}</p>
@@ -362,15 +375,7 @@ export default function ImportPage() {
                             variant="ghost"
                             size="sm"
                             disabled={cancel.isPending}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Batalkan impor "${b.nama_file}"? Semua penjualan dari impor ini akan dihapus.`,
-                                )
-                              ) {
-                                cancel.mutate(b.id);
-                              }
-                            }}
+                            onClick={() => onCancelBatch(b)}
                           >
                             <Undo2 /> Batalkan
                           </Button>
